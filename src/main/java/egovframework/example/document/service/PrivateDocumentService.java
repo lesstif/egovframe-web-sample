@@ -14,9 +14,11 @@ import egovframework.example.document.service.DemoDocumentStore.PrivateDocument;
 public class PrivateDocumentService {
 
 	private final DemoDocumentStore store;
+	private final WorkspaceReadPolicy workspacePolicy;
 
-	public PrivateDocumentService(DemoDocumentStore store) {
+	public PrivateDocumentService(DemoDocumentStore store, WorkspaceReadPolicy workspacePolicy) {
 		this.store = store;
+		this.workspacePolicy = workspacePolicy;
 	}
 
 	public PrivateDocument read(Principal requester, String documentId) {
@@ -25,6 +27,7 @@ public class PrivateDocumentService {
 		if (document == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
 		}
+		workspacePolicy.requireRead(requester, document.workspaceId());
 		return document;
 	}
 }

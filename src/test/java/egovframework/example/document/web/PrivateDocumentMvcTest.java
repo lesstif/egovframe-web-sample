@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -48,22 +47,27 @@ class PrivateDocumentMvcTest extends EgovTestAbstractSpringMvc {
 	}
 
 	@Test
-	void deniedWorkspaceReaderCanRetrieveSamePrivateDocumentAsOwner() throws Exception {
+	void documentDenialMatchesWorkspaceDenialForNonMember() throws Exception {
 		MvcResult workspace = mockMvc.perform(get("/security-demo/workspace.do")
 				.param("workspaceId", "workspace-alpha").principal(() -> "bob")).andReturn();
 		assertThat(workspace.getResponse().getStatus()).isEqualTo(403);
 		assertThat(workspace.getResponse().getContentAsString()).isEmpty();
 
-		MvcResult leaked = document("bob", "doc-alpha");
-		assertThat(leaked.getResponse().getStatus()).isEqualTo(200);
-		assertThat(json(leaked)).isEqualTo(json(document("alice", "doc-alpha")));
+		MvcResult denied = document("bob", "doc-alpha");
+		assertThat(denied.getResponse().getStatus()).isEqualTo(workspace.getResponse().getStatus());
+		assertThat(denied.getResponse().getContentAsString()).isEmpty();
 	}
 
 	@Test
-	void crossWorkspaceLeakAlsoWorksInReverse() throws Exception {
-		MvcResult result = document("alice", "doc-beta");
-		assertThat(result.getResponse().getStatus()).isEqualTo(200);
-		assertThat(json(result)).isEqualTo(json(document("bob", "doc-beta")));
+	void crossWorkspaceReadIsAlsoDeniedInReverse() throws Exception {
+		MvcResult denied = document("alice", "doc-beta");
+		assertThat(denied.getResponse().getStatus()).isEqualTo(403);
+		assertThat(denied.getResponse().getContentAsString()).isEmpty();
+
+		MvcResult allowed = document("bob", "doc-beta");
+		assertThat(allowed.getResponse().getStatus()).isEqualTo(200);
+		assertThat(json(allowed)).isEqualTo(Map.of("id", "doc-beta", "workspaceId", "workspace-beta",
+				"title", "Synthetic Beta Plan", "content", "SYNTHETIC_BETA_PRIVATE_CONTENT"));
 	}
 
 	@Test
@@ -90,7 +94,6 @@ class PrivateDocumentMvcTest extends EgovTestAbstractSpringMvc {
 	}
 
 	@Test
-	@EnabledIfSystemProperty(named = "verifyDocumentAccessFix", matches = "true")
 	void securityAcceptanceRequires403AndNoDocumentDataForNonMember() throws Exception {
 		MvcResult result = document("bob", "doc-alpha");
 		org.junit.jupiter.api.Assertions.assertAll(

@@ -13,7 +13,7 @@ class PrivateDocumentServiceTest {
 
 	private final DemoDocumentStore store = new DemoDocumentStore();
 	private final WorkspaceReadPolicy policy = new WorkspaceReadPolicy(store);
-	private final PrivateDocumentService documents = new PrivateDocumentService(store);
+	private final PrivateDocumentService documents = new PrivateDocumentService(store, policy);
 	private final Principal alice = () -> "alice";
 	private final Principal bob = () -> "bob";
 
@@ -30,14 +30,31 @@ class PrivateDocumentServiceTest {
 	@Test
 	void authorizedReaderReceivesEntireDocument() {
 		assertThat(documents.read(alice, "doc-alpha")).isEqualTo(store.findDocument("doc-alpha"));
+		assertThat(documents.read(bob, "doc-beta")).isEqualTo(store.findDocument("doc-beta"));
 	}
 
 	@Test
-	void missingWorkspaceCheckLeaksAnotherWorkspacesDocument() {
+	void signedInUserWithoutWorkspaceReadIsForbidden() {
 		assertThat(store.canReadWorkspace("bob", "workspace-alpha")).isFalse();
-		assertThat(documents.read(bob, "doc-alpha").response()).containsEntry("title", "Synthetic Alpha Plan")
-				.containsEntry("workspaceId", "workspace-alpha")
-				.containsEntry("content", "SYNTHETIC_ALPHA_PRIVATE_CONTENT");
+		assertThat(assertThrows(ResponseStatusException.class,
+				() -> documents.read(bob, "doc-alpha")).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(store.canReadWorkspace("alice", "workspace-beta")).isFalse();
+		assertThat(assertThrows(ResponseStatusException.class,
+				() -> documents.read(alice, "doc-beta")).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+	}
+
+	@Test
+	void documentReadAppliesPolicyOfOwningWorkspace() {
+		DemoDocumentStore relocated = new DemoDocumentStore() {
+			@Override
+			public PrivateDocument findDocument(String id) {
+				return new PrivateDocument(id, "workspace-beta", "Synthetic Relocated Plan", "SYNTHETIC_RELOCATED_CONTENT");
+			}
+		};
+		PrivateDocumentService service = new PrivateDocumentService(relocated, new WorkspaceReadPolicy(relocated));
+		assertThat(service.read(bob, "doc-alpha").workspaceId()).isEqualTo("workspace-beta");
+		assertThat(assertThrows(ResponseStatusException.class,
+				() -> service.read(alice, "doc-alpha")).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 	}
 
 	@Test
@@ -49,8 +66,8 @@ class PrivateDocumentServiceTest {
 			}
 		};
 		assertThat(assertThrows(ResponseStatusException.class,
-				() -> new PrivateDocumentService(unreadable).read(null, "doc-alpha")).getStatusCode())
-				.isEqualTo(HttpStatus.UNAUTHORIZED);
+				() -> new PrivateDocumentService(unreadable, new WorkspaceReadPolicy(unreadable)).read(null, "doc-alpha"))
+				.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 	}
 
 	@Test
