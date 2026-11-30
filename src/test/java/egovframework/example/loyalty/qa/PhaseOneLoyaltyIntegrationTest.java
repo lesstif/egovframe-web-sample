@@ -117,6 +117,22 @@ class PhaseOneLoyaltyIntegrationTest extends EgovTestAbstractSpringMvc {
 	}
 
 	@Test
+	void P1_A1_paid_order_change_event_and_earn_roll_back_together() {
+		UUID customer = customer("rollback");
+		UUID order = order(customer, 45_900, 3_000, 0);
+
+		new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+			CommerceEvent paid = orderService.recordPayment(order);
+			assertPaid(paid, order, customer, 45_900, 3_000, 0, 459);
+			transaction.setRollbackOnly();
+		});
+
+		assertThat(orders.findOrder(order).state()).isEqualTo(OrderState.CREATED);
+		assertThat(events.findEventByOrderAndType(order, CommerceEventType.ORDER_PAID)).isNull();
+		assertThat(ledger.selectEntries(customer)).isEmpty();
+	}
+
+	@Test
 	void P1_A3_simultaneous_payments_and_later_retry_record_one_earn() throws Exception {
 		UUID customer = customer("replay");
 		UUID order = order(customer, 45_900, 3_000, 0);
@@ -159,8 +175,8 @@ class PhaseOneLoyaltyIntegrationTest extends EgovTestAbstractSpringMvc {
 		assertThat(orderService.cancel(cancelledOrder, "Retry")).isEqualTo(cancellation);
 		assertThat(orderService.refund(refundedOrder, "Retry")).isEqualTo(refund);
 
-		assertStoredEvent(cancellation, cancelledOrder, CommerceEventType.ORDER_CANCELLED, "Cancelled");
-		assertStoredEvent(refund, refundedOrder, CommerceEventType.ORDER_REFUNDED, "Refunded");
+		assertStoredEvent(cancellation, cancelledOrder, CommerceEventType.ORDER_CANCELLED, "order.cancelled", "Cancelled");
+		assertStoredEvent(refund, refundedOrder, CommerceEventType.ORDER_REFUNDED, "order.refunded", "Refunded");
 		assertTerminal(cancelledOrder, OrderState.CANCELLED, 0, 48_900);
 		assertTerminal(refundedOrder, OrderState.REFUNDED, 0, 1_490);
 		assertOrderEntries(customer, cancelledOrder, 459, -459);
@@ -182,7 +198,7 @@ class PhaseOneLoyaltyIntegrationTest extends EgovTestAbstractSpringMvc {
 
 		CommerceEvent refund = orderService.refund(order, "Full refund");
 
-		assertStoredEvent(refund, order, CommerceEventType.ORDER_REFUNDED, "Full refund");
+		assertStoredEvent(refund, order, CommerceEventType.ORDER_REFUNDED, "order.refunded", "Full refund");
 		assertTerminal(order, OrderState.REFUNDED, 300, 39_700);
 		assertOrderEntries(customer, order, 400, -100);
 		assertThat(ledger.selectBalance(customer)).isZero();
@@ -269,7 +285,7 @@ class PhaseOneLoyaltyIntegrationTest extends EgovTestAbstractSpringMvc {
 		assertThat(event.itemAmount()).isEqualTo(paidAmount + pointsRedeemed);
 		assertThat(event.shippingFee()).isEqualTo(shippingFee);
 		assertThat(event.pointsRedeemed()).isEqualTo(pointsRedeemed);
-		assertStoredEvent(event, order, CommerceEventType.ORDER_PAID, null);
+		assertStoredEvent(event, order, CommerceEventType.ORDER_PAID, "order.paid", null);
 		assertThat(orders.findOrder(order).state()).isEqualTo(OrderState.PAID);
 		assertThat(ledger.findEarnByOrder(order)).satisfies(entry -> {
 			assertThat(entry.customerId()).isEqualTo(customer);
@@ -278,7 +294,10 @@ class PhaseOneLoyaltyIntegrationTest extends EgovTestAbstractSpringMvc {
 		assertThat(payment().charges).containsOnlyOnce(new Payment(order, paidAmount + shippingFee));
 	}
 
-	private void assertStoredEvent(CommerceEvent event, UUID order, CommerceEventType type, String reason) {
+	private void assertStoredEvent(CommerceEvent event, UUID order, CommerceEventType type, String eventType,
+			String reason) {
+		assertThat(event.type()).isEqualTo(type);
+		assertThat(event.eventType()).isEqualTo(eventType);
 		CommerceEventVO stored = events.findEventByOrderAndType(order, type);
 		assertThat(stored).isEqualTo(new CommerceEventVO(event.eventId(), order, type, event.occurredAt(), reason));
 		assertThat(events.findEvent(event.eventId())).isEqualTo(stored);
