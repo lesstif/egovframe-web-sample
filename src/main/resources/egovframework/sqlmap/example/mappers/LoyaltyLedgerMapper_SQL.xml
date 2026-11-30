@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="egovframework.example.loyalty.service.impl.LoyaltyLedgerMapper">
+	<resultMap id="entry" type="egovframework.example.loyalty.service.LoyaltyLedgerEntryVO">
+		<constructor>
+			<idArg column="ENTRY_ID" javaType="java.util.UUID"/>
+			<arg column="CUSTOMER_ID" javaType="java.util.UUID"/>
+			<arg column="ORDER_ID" javaType="java.util.UUID"/>
+			<arg column="ENTRY_TYPE" javaType="egovframework.example.loyalty.service.LedgerEntryType"/>
+			<arg column="POINTS" javaType="_long"/>
+			<arg column="REASON" javaType="string"/>
+			<arg column="OCCURRED_AT" javaType="java.time.Instant" typeHandler="egovframework.example.loyalty.service.impl.HsqlUtcInstantTypeHandler"/>
+		</constructor>
+	</resultMap>
+
+	<sql id="entryColumns">ENTRY_ID, CUSTOMER_ID, ORDER_ID, ENTRY_TYPE, POINTS, REASON, OCCURRED_AT</sql>
+
+	<insert id="insertEntry">
+		INSERT INTO LOYALTY_LEDGER (<include refid="entryColumns"/>)
+		VALUES (#{entryId}, #{customerId}, #{orderId}, #{type}, #{points}, #{reason},
+			#{occurredAt,typeHandler=egovframework.example.loyalty.service.impl.HsqlUtcInstantTypeHandler})
+	</insert>
+
+	<select id="findEarnByOrder" resultMap="entry">
+		SELECT <include refid="entryColumns"/>
+		FROM LOYALTY_LEDGER WHERE EARN_ORDER_ID = #{orderId}
+	</select>
+
+	<select id="selectBalance" resultType="_long">
+		SELECT COALESCE(SUM(POINTS), 0) FROM LOYALTY_LEDGER WHERE CUSTOMER_ID = #{customerId}
+	</select>
+
+	<select id="selectEntries" resultMap="entry">
+		SELECT <include refid="entryColumns"/>
+		FROM LOYALTY_LEDGER WHERE CUSTOMER_ID = #{customerId}
+		ORDER BY OCCURRED_AT, ENTRY_ID
+	</select>
+</mapper>

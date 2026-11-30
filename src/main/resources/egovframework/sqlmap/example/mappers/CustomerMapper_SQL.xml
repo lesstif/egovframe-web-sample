@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="egovframework.example.loyalty.service.impl.CustomerMapper">
+	<resultMap id="customer" type="egovframework.example.loyalty.service.CustomerVO">
+		<constructor>
+			<idArg column="CUSTOMER_ID" javaType="java.util.UUID"/>
+			<arg column="AUTH_SUBJECT" javaType="string"/>
+		</constructor>
+	</resultMap>
+
+	<insert id="insertCustomer">
+		INSERT INTO CUSTOMERS (CUSTOMER_ID, AUTH_SUBJECT)
+		VALUES (#{customerId}, #{authSubject})
+	</insert>
+
+	<select id="findByAuthSubject" resultMap="customer">
+		SELECT CUSTOMER_ID, AUTH_SUBJECT FROM CUSTOMERS WHERE AUTH_SUBJECT = #{authSubject}
+	</select>
+
+	<update id="lockCustomer">
+		UPDATE CUSTOMERS SET AUTH_SUBJECT = AUTH_SUBJECT WHERE CUSTOMER_ID = #{customerId}
+	</update>
+</mapper>
