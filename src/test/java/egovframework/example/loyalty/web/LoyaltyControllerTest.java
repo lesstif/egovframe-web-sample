@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -45,6 +46,7 @@ class LoyaltyControllerTest {
 
 	private final MockMvc mvc = mvc(token -> switch (token) {
 		case "verified-test-token" -> Optional.of("trusted-subject");
+		case "large-balance-token" -> Optional.of("large-balance-subject");
 		case "unmapped-token" -> Optional.of("unmapped-subject");
 		default -> Optional.empty();
 	});
@@ -64,6 +66,14 @@ class LoyaltyControllerTest {
 						.isEqualTo("{\"entries\":[{\"orderId\":\"" + ORDER
 						+ "\",\"type\":\"EARN\",\"points\":459,\"reason\":\"ORDER_PAID\","
 						+ "\"occurredAt\":\"2026-11-30T06:00:00Z\"}]}"));
+	}
+
+	@Test
+	void P1_A2_large_balance_is_an_exact_whole_json_number() throws Exception {
+		mvc.perform(get("/loyalty/balance.do").header("Authorization", "Bearer large-balance-token"))
+				.andExpect(status().isOk())
+				.andExpect(result -> assertThat(result.getResponse().getContentAsString())
+						.isEqualTo("{\"balance\":9223372036854775808}"));
 	}
 
 	@Test
@@ -116,8 +126,12 @@ class LoyaltyControllerTest {
 
 	private static class FixtureReads implements LoyaltyReadService {
 		@Override
-		public Optional<Long> balance(String subject) {
-			return "trusted-subject".equals(subject) ? Optional.of(459L) : Optional.empty();
+		public Optional<BigInteger> balance(String subject) {
+			return switch (subject) {
+				case "trusted-subject" -> Optional.of(BigInteger.valueOf(459));
+				case "large-balance-subject" -> Optional.of(new BigInteger("9223372036854775808"));
+				default -> Optional.empty();
+			};
 		}
 
 		@Override

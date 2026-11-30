@@ -9,6 +9,8 @@ The application has two JSON reads:
 
 Both resolve the customer by the verified bearer token's `sub` and `customers.auth_subject`. They do not accept a customer selector or request body. Missing or rejected credentials return `401`. An unmapped subject or an attempted customer override returns `403`. Responses are not cacheable.
 
+The balance is an exact JSON integer, even above the signed 64-bit range. Use a JSON parser that preserves large integers if you need their exact value.
+
 ## Local runtime verification
 
 There is no bundled account, token issuer, login endpoint, or signing secret. With no verifier configured, the endpoints reject bearer tokens. To use independently issued JWTs with the sample, supply all three settings to the application environment:

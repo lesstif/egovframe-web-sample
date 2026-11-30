@@ -15,6 +15,7 @@ package egovframework.example.loyalty.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,6 +37,7 @@ import egovframework.example.loyalty.service.CommerceOrderService;
 import egovframework.example.loyalty.service.CustomerVO;
 import egovframework.example.loyalty.service.LedgerEntryType;
 import egovframework.example.loyalty.service.LoyaltyLedgerEntryVO;
+import egovframework.example.loyalty.service.LoyaltyReadService;
 import egovframework.example.loyalty.service.OrderState;
 import egovframework.example.loyalty.service.OrderVO;
 import egovframework.example.loyalty.service.PaymentProvider;
@@ -48,7 +50,8 @@ import egovframework.test.EgovTestAbstractSpring;
  * @since 2026.11.30
  * @version 1.0
  */
-@ContextConfiguration(classes = { EgovTestAbstractSpring.class, CommerceOrderServiceImpl.class },
+@ContextConfiguration(classes = { EgovTestAbstractSpring.class, CommerceOrderServiceImpl.class,
+		LoyaltyReadServiceImpl.class },
 		initializers = CommerceOrderServiceTest.PaymentFixture.class)
 class CommerceOrderServiceTest extends EgovTestAbstractSpring {
 
@@ -64,6 +67,8 @@ class CommerceOrderServiceTest extends EgovTestAbstractSpring {
 	private LoyaltyLedgerMapper ledger;
 	@Autowired
 	private CommerceEventMapper events;
+	@Autowired
+	private LoyaltyReadService reads;
 
 	private UUID customerId;
 
@@ -110,7 +115,7 @@ class CommerceOrderServiceTest extends EgovTestAbstractSpring {
 
 		assertThat(ledger.selectEntries(customerId)).extracting(LoyaltyLedgerEntryVO::points)
 				.containsExactlyInAnyOrder(459L, 9L, -459L);
-		assertThat(ledger.selectBalance(customerId)).isEqualTo(9);
+		assertThat(ledger.selectBalance(customerId)).isEqualTo(BigInteger.valueOf(9));
 	}
 
 	@Test
@@ -159,7 +164,7 @@ class CommerceOrderServiceTest extends EgovTestAbstractSpring {
 		TestTransaction.start();
 		assertThat(orders.findOrder(order).state()).isEqualTo(OrderState.PAID);
 		assertThat(commerce.redeliver(rolledBackRefund.eventId())).isEmpty();
-		assertThat(ledger.selectBalance(customerId)).isEqualTo(459);
+		assertThat(ledger.selectBalance(customerId)).isEqualTo(BigInteger.valueOf(459));
 		CommerceEvent refunded = commerce.refund(order, "full refund");
 		TestTransaction.flagForCommit();
 		TestTransaction.end();
@@ -244,6 +249,27 @@ class CommerceOrderServiceTest extends EgovTestAbstractSpring {
 	}
 
 	@Test
+	void P1_A2_P1_A4_large_balance_is_read_exactly_and_reversed_without_narrowing() {
+		// Each maximum-price order earns 92,233,720,368,547,758 points.
+		// After 100 such orders, a 400-point award pushes the balance past Long.MAX_VALUE.
+		for (int i = 0; i < 100; i++) {
+			commerce.recordPayment(order(Long.MAX_VALUE, 0, 0));
+		}
+		UUID order = order(40_000, 0, 0);
+		commerce.recordPayment(order);
+		assertThat(reads.balance("fixture-" + customerId)).contains(new BigInteger("9223372036854776200"));
+
+		CommerceEvent refund = commerce.refund(order, "full refund");
+
+		assertThat(refund.pointsShortfall()).isZero();
+		assertThat(refund.refundAmount()).isEqualTo(40_000);
+		assertThat(ledger.selectEntries(customerId).stream()
+				.filter(entry -> entry.orderId().equals(order) && entry.type() == LedgerEntryType.REVERSAL))
+				.extracting(LoyaltyLedgerEntryVO::points).containsExactly(-400L);
+		assertThat(reads.balance("fixture-" + customerId)).contains(new BigInteger("9223372036854775800"));
+	}
+
+	@Test
 	void P1_A4_returns_previously_redeemed_points_then_reverses_earned_points() {
 		commerce.recordPayment(order(1_000_000, 0, 0));
 		UUID order = order(50_000, 3_000, 10_000);
@@ -259,7 +285,7 @@ class CommerceOrderServiceTest extends EgovTestAbstractSpring {
 		assertThat(ledger.selectEntries(customerId).stream()
 				.filter(entry -> entry.orderId().equals(order) && entry.type() == LedgerEntryType.REVERSAL))
 				.extracting(LoyaltyLedgerEntryVO::points).containsExactlyInAnyOrder(10_000L, -400L);
-		assertThat(ledger.selectBalance(customerId)).isEqualTo(10_000);
+		assertThat(ledger.selectBalance(customerId)).isEqualTo(BigInteger.valueOf(10_000));
 	}
 
 	private UUID order(long items, long shipping, long redeemed) {

@@ -12,6 +12,7 @@
  */
 package egovframework.example.loyalty.service.impl;
 
+import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,7 +41,7 @@ public class LoyaltyReadServiceImpl extends EgovAbstractServiceImpl implements L
 	private LoyaltyLedgerMapper entries;
 
 	@Override
-	public Optional<Long> balance(String verifiedSubject) {
+	public Optional<BigInteger> balance(String verifiedSubject) {
 		return customerId(verifiedSubject).map(entries::selectBalance);
 	}
 

@@ -12,6 +12,7 @@
  */
 package egovframework.example.loyalty.service.impl;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -134,11 +135,12 @@ public class CommerceOrderServiceImpl extends EgovAbstractServiceImpl implements
 			append(order, LedgerEntryType.REVERSAL, order.pointsRedeemed(), "REDEEMED_POINTS_RETURNED", occurredAt);
 		}
 
-		long balance = ledger.selectBalance(order.customerId());
-		if (balance < 0) {
+		BigInteger balance = ledger.selectBalance(order.customerId());
+		if (balance.signum() < 0) {
 			throw new IllegalStateException("The ledger balance is invalid.");
 		}
-		long removed = Math.min(balance, earned);
+		// A balance may exceed the range of one ledger entry. Cap before narrowing.
+		long removed = balance.min(BigInteger.valueOf(earned)).longValueExact();
 		append(order, LedgerEntryType.REVERSAL, -removed, reason, occurredAt);
 		return earned - removed;
 	}
