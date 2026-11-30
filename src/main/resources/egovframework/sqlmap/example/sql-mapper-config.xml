@@ -8,4 +8,8 @@
 		<typeAlias alias="sampleVO" type="egovframework.example.sample.service.SampleVO"/>
 		<typeAlias alias="itemVO" type="egovframework.example.item.service.ItemVO"/>
     </typeAliases>
+	<typeHandlers>
+		<typeHandler javaType="java.util.UUID"
+			handler="egovframework.example.loyalty.service.impl.HsqlUuidTypeHandler"/>
+	</typeHandlers>
 </configuration>
