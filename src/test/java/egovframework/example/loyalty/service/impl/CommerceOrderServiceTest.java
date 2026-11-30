@@ -17,7 +17,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.transaction.TestTransaction;
 
 import egovframework.example.loyalty.service.CommerceEvent;
 import egovframework.example.loyalty.service.CommerceEventType;
@@ -68,6 +71,8 @@ class CommerceOrderServiceTest extends EgovTestAbstractSpring {
 	void createCustomer() {
 		payments.charges.clear();
 		payments.refunds.clear();
+		payments.appliedCharges.clear();
+		payments.appliedRefunds.clear();
 		customerId = UUID.randomUUID();
 		customers.insertCustomer(new CustomerVO(customerId, "fixture-" + customerId));
 	}
@@ -122,6 +127,54 @@ class CommerceOrderServiceTest extends EgovTestAbstractSpring {
 					assertThat(entry.type()).isEqualTo(LedgerEntryType.EARN);
 					assertThat(entry.points()).isZero();
 				});
+	}
+
+	@Test
+	void P1_A3_payment_provider_deduplicates_retries_after_order_transaction_rollback() {
+		UUID order = order(45_900, 3_000, 0);
+		TestTransaction.flagForCommit();
+		TestTransaction.end();
+
+		TestTransaction.start();
+		CommerceEvent rolledBackPayment = commerce.recordPayment(order);
+		TestTransaction.flagForRollback();
+		TestTransaction.end();
+
+		TestTransaction.start();
+		assertThat(orders.findOrder(order).state()).isEqualTo(OrderState.CREATED);
+		assertThat(commerce.redeliver(rolledBackPayment.eventId())).isEmpty();
+		assertThat(ledger.selectEntries(customerId)).isEmpty();
+		CommerceEvent paid = commerce.recordPayment(order);
+		TestTransaction.flagForCommit();
+		TestTransaction.end();
+
+		TestTransaction.start();
+		assertThat(commerce.redeliver(paid.eventId())).contains(paid);
+		assertThat(commerce.recordPayment(order)).isEqualTo(paid);
+		assertThat(ledger.selectEntries(customerId)).extracting(LoyaltyLedgerEntryVO::points).containsExactly(459L);
+		CommerceEvent rolledBackRefund = commerce.refund(order, "full refund");
+		TestTransaction.flagForRollback();
+		TestTransaction.end();
+
+		TestTransaction.start();
+		assertThat(orders.findOrder(order).state()).isEqualTo(OrderState.PAID);
+		assertThat(commerce.redeliver(rolledBackRefund.eventId())).isEmpty();
+		assertThat(ledger.selectBalance(customerId)).isEqualTo(459);
+		CommerceEvent refunded = commerce.refund(order, "full refund");
+		TestTransaction.flagForCommit();
+		TestTransaction.end();
+
+		TestTransaction.start();
+		assertThat(commerce.redeliver(refunded.eventId())).contains(refunded);
+		assertThat(commerce.refund(order, "full refund")).isEqualTo(refunded);
+		assertThat(orders.findOrder(order).state()).isEqualTo(OrderState.REFUNDED);
+		assertThat(ledger.selectBalance(customerId)).isZero();
+		assertThat(ledger.selectEntries(customerId)).extracting(LoyaltyLedgerEntryVO::points)
+				.containsExactlyInAnyOrder(459L, -459L);
+		assertThat(payments.charges).containsExactly(48_900L, 48_900L);
+		assertThat(payments.refunds).containsExactly(48_900L, 48_900L);
+		assertThat(payments.appliedCharges).containsExactlyEntriesOf(Map.of(order, 48_900L));
+		assertThat(payments.appliedRefunds).containsExactlyEntriesOf(Map.of(order, 48_900L));
 	}
 
 	@Test
@@ -225,15 +278,26 @@ class CommerceOrderServiceTest extends EgovTestAbstractSpring {
 	private static class FakePayment implements PaymentProvider {
 		private final List<Long> charges = new ArrayList<>();
 		private final List<Long> refunds = new ArrayList<>();
+		private final Map<UUID, Long> appliedCharges = new HashMap<>();
+		private final Map<UUID, Long> appliedRefunds = new HashMap<>();
 
 		@Override
 		public void charge(UUID orderId, long amount) {
 			charges.add(amount);
+			applyOnce(appliedCharges, orderId, amount);
 		}
 
 		@Override
 		public void refund(UUID orderId, long amount) {
 			refunds.add(amount);
+			applyOnce(appliedRefunds, orderId, amount);
+		}
+
+		private static void applyOnce(Map<UUID, Long> effects, UUID orderId, long amount) {
+			Long priorAmount = effects.putIfAbsent(orderId, amount);
+			if (priorAmount != null && priorAmount != amount) {
+				throw new IllegalStateException("Conflicting retry amount.");
+			}
 		}
 	}
 }
