@@ -15,6 +15,7 @@ package egovframework.example.loyalty;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 import java.util.UUID;
 
@@ -95,6 +96,32 @@ class LoyaltyMigrationTest {
 			addOrder(jdbc, orderId, customerId);
 			addEntry(jdbc, customerId, orderId, "EARN", 2);
 			assertThat(jdbc.queryForObject("SELECT POINTS FROM LOYALTY_LEDGER", Long.class)).isEqualTo(2);
+		} finally {
+			dataSource.shutdown();
+		}
+	}
+
+	@Test
+	void P1_A6_migration_rejects_padded_enum_values() {
+		var dataSource = new EmbeddedDatabaseBuilder().generateUniqueName(true)
+				.setType(EmbeddedDatabaseType.HSQL).addScript("db/loyalty-up.sql").build();
+		try {
+			var jdbc = new JdbcTemplate(dataSource);
+			var customerId = UUID.randomUUID();
+			var orderId = UUID.randomUUID();
+			addCustomer(jdbc, customerId, "enum-fixture");
+			addOrder(jdbc, orderId, customerId);
+			assertAll(
+					() -> assertThatThrownBy(() -> jdbc.update("UPDATE ORDERS SET STATE = 'PAID ' WHERE ORDER_ID = ?", orderId))
+							.isInstanceOf(DataIntegrityViolationException.class),
+					() -> assertThatThrownBy(() -> jdbc.update("""
+							INSERT INTO COMMERCE_EVENTS (EVENT_ID, ORDER_ID, EVENT_TYPE, OCCURRED_AT)
+							VALUES (?, ?, 'ORDER_PAID ', CURRENT_TIMESTAMP)
+							""", UUID.randomUUID(), orderId)).isInstanceOf(DataIntegrityViolationException.class),
+					() -> assertThatThrownBy(() -> addEntry(jdbc, customerId, orderId, "EARN ", 1))
+							.isInstanceOf(DataIntegrityViolationException.class),
+					() -> assertThatThrownBy(() -> addEntry(jdbc, customerId, orderId, "REVERSAL ", 1))
+							.isInstanceOf(DataIntegrityViolationException.class));
 		} finally {
 			dataSource.shutdown();
 		}

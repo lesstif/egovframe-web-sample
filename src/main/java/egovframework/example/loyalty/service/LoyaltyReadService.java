@@ -12,6 +12,7 @@
  */
 package egovframework.example.loyalty.service;
 
+import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,7 +25,7 @@ import java.util.Optional;
  */
 public interface LoyaltyReadService {
 
-	Optional<Long> balance(String verifiedSubject);
+	Optional<BigInteger> balance(String verifiedSubject);
 
 	Optional<List<LoyaltyLedgerEntryVO>> ledger(String verifiedSubject);
 }

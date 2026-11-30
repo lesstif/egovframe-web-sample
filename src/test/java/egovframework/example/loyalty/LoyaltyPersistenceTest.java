@@ -16,6 +16,7 @@ package egovframework.example.loyalty;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
@@ -81,9 +82,22 @@ class LoyaltyPersistenceTest extends EgovTestAbstractSpring {
 		ledger.insertEntry(earn);
 		ledger.insertEntry(entry(otherOrder, LedgerEntryType.EARN, 3_000_000_000L, 0));
 
-		assertThat(ledger.selectBalance(order.customerId())).isEqualTo(325L);
-		assertThat(ledger.selectBalance(otherOrder.customerId())).isEqualTo(3_000_000_000L);
+		assertThat(ledger.selectBalance(order.customerId())).isEqualTo(BigInteger.valueOf(325));
+		assertThat(ledger.selectBalance(otherOrder.customerId())).isEqualTo(BigInteger.valueOf(3_000_000_000L));
 		assertThat(ledger.selectEntries(order.customerId())).containsExactly(earn, redeem, reversal, returnedPoints);
+	}
+
+	@Test
+	void P1_A2_balance_sums_beyond_signed_long_range() {
+		var firstOrder = createOrder();
+		var secondOrder = createOrderForCustomer(firstOrder.customerId());
+		var otherOrder = createOrder();
+		ledger.insertEntry(entry(firstOrder, LedgerEntryType.EARN, Long.MAX_VALUE, 0));
+		ledger.insertEntry(entry(secondOrder, LedgerEntryType.EARN, 2, 1));
+		ledger.insertEntry(entry(secondOrder, LedgerEntryType.REVERSAL, -1, 2));
+		ledger.insertEntry(entry(otherOrder, LedgerEntryType.EARN, 5, 0));
+		assertThat(ledger.selectBalance(firstOrder.customerId())).isEqualTo(new BigInteger("9223372036854775808"));
+		assertThat(ledger.selectBalance(otherOrder.customerId())).isEqualTo(BigInteger.valueOf(5));
 	}
 
 	@Test
@@ -154,9 +168,27 @@ class LoyaltyPersistenceTest extends EgovTestAbstractSpring {
 		assertThat(customers.findByAuthSubject(customer.authSubject())).isEqualTo(customer);
 	}
 
+	@Test
+	void P1_A5_subject_insertion_rejects_overlength_without_occupying_the_shorter_subject() {
+		String maxLengthSubject = "x".repeat(1023) + " ";
+		assertThatThrownBy(() -> customers.insertCustomer(new CustomerVO(UUID.randomUUID(), maxLengthSubject + " ")))
+				.isInstanceOf(DataIntegrityViolationException.class);
+		assertThatThrownBy(() -> customers.insertCustomer(new CustomerVO(UUID.randomUUID(), maxLengthSubject + " ".repeat(100))))
+				.isInstanceOf(DataIntegrityViolationException.class);
+		assertThat(customers.findByAuthSubject(maxLengthSubject)).isNull();
+		var customer = new CustomerVO(UUID.randomUUID(), maxLengthSubject);
+		assertThat(customers.insertCustomer(customer)).isEqualTo(1);
+		assertThat(customers.findByAuthSubject(maxLengthSubject)).isEqualTo(customer);
+		assertThat(customers.findByAuthSubject(maxLengthSubject + " ")).isNull();
+	}
+
 	private OrderVO createOrder() {
 		var customerId = UUID.randomUUID();
 		customers.insertCustomer(new CustomerVO(customerId, "fixture-" + customerId));
+		return createOrderForCustomer(customerId);
+	}
+
+	private OrderVO createOrderForCustomer(UUID customerId) {
 		var order = new OrderVO(UUID.randomUUID(), customerId, OrderState.CREATED, 40_000, 0, 0, null, null);
 		orders.insertOrder(order);
 		return order;
