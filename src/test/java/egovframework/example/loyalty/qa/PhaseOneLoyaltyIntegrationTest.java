@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -109,7 +110,23 @@ class PhaseOneLoyaltyIntegrationTest extends EgovTestAbstractSpringMvc {
 		assertPaid(first, contractOrder, customer, 45_900, 3_000, 0, 459);
 		assertPaid(rounded, roundingOrder, customer, 990, 500, 0, 9);
 		assertPaid(discounted, discountedOrder, customer, 40_000, 3_000, 10_000, 400);
-		assertThat(ledger.selectBalance(customer)).isEqualTo(868);
+		assertThat(ledger.selectBalance(customer)).isEqualTo(BigInteger.valueOf(868));
+	}
+
+	@Test
+	void P1_A2_balance_endpoint_returns_exact_whole_points_beyond_long_range() throws Exception {
+		UUID customer = customerWithSubject("verified-large");
+		for (int i = 0; i < 100; i++) {
+			orderService.recordPayment(order(customer, Long.MAX_VALUE, 0, 0));
+		}
+		orderService.recordPayment(order(customer, 800, 0, 0));
+
+		// A hundred awards of floor(Long.MAX_VALUE / 100), plus eight points, is 2^63.
+		BigInteger expectedBalance = BigInteger.ONE.shiftLeft(63);
+		assertThat(ledger.selectBalance(customer)).isEqualTo(expectedBalance);
+		String response = mockMvc.perform(get(BALANCE_ROUTE).header(HttpHeaders.AUTHORIZATION, "Bearer token-large"))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		assertThat(response).isEqualTo("{\"balance\":" + expectedBalance + "}");
 	}
 
 	@Test
@@ -149,7 +166,7 @@ class PhaseOneLoyaltyIntegrationTest extends EgovTestAbstractSpringMvc {
 				assertThat(entry.type()).isEqualTo(LedgerEntryType.EARN);
 				assertThat(entry.points()).isEqualTo(459);
 			});
-			assertThat(ledger.selectBalance(customer)).isEqualTo(459);
+			assertThat(ledger.selectBalance(customer)).isEqualTo(BigInteger.valueOf(459));
 			assertThat(payment().charges).containsOnlyOnce(new Payment(order, 48_900));
 		} finally {
 			start.countDown();
@@ -187,10 +204,10 @@ class PhaseOneLoyaltyIntegrationTest extends EgovTestAbstractSpringMvc {
 		UUID customer = customer("shortfall");
 		UUID order = order(customer, 40_000, 0, 0);
 		orderService.recordPayment(order);
-		assertThat(ledger.selectBalance(customer)).isEqualTo(400);
+		assertThat(ledger.selectBalance(customer)).isEqualTo(BigInteger.valueOf(400));
 
 		recordFixtureRedemption(customer, order(customer, 300, 0, 300));
-		assertThat(ledger.selectBalance(customer)).isEqualTo(100);
+		assertThat(ledger.selectBalance(customer)).isEqualTo(BigInteger.valueOf(100));
 
 		CommerceEvent refund = orderService.refund(order, "Full refund");
 
@@ -209,7 +226,7 @@ class PhaseOneLoyaltyIntegrationTest extends EgovTestAbstractSpringMvc {
 		recordFixtureRedemption(customer, refundOrder);
 		orderService.recordPayment(refundOrder);
 		recordFixtureRedemption(customer, order(customer, 300, 0, 300));
-		assertThat(ledger.selectBalance(customer)).isEqualTo(100);
+		assertThat(ledger.selectBalance(customer)).isEqualTo(BigInteger.valueOf(100));
 
 		orderService.refund(refundOrder, "Full refund");
 
@@ -370,6 +387,7 @@ class PhaseOneLoyaltyIntegrationTest extends EgovTestAbstractSpringMvc {
 		return token -> switch (token) {
 			case "token-first" -> Optional.of("verified-first");
 			case "token-second" -> Optional.of("verified-second");
+			case "token-large" -> Optional.of("verified-large");
 			case "token-unmapped" -> Optional.of("not-mapped-to-a-customer");
 			default -> Optional.empty();
 		};
