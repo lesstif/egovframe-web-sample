@@ -31,10 +31,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContextInitializer;
-import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpHeaders;
-import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -65,7 +62,6 @@ import egovframework.test.EgovTestAbstractSpringMvc;
  * @since 2026-11-30
  * @version 1.0
  */
-@ContextConfiguration(initializers = PhaseOneLoyaltyIntegrationTest.IsolatedDatabase.class)
 class PhaseOneLoyaltyIntegrationTest extends EgovTestAbstractSpringMvc {
 
 	private static final String BALANCE_ROUTE = "/loyalty/balance.do";
@@ -394,15 +390,6 @@ class PhaseOneLoyaltyIntegrationTest extends EgovTestAbstractSpringMvc {
 		@Override
 		public void refund(UUID order, long amount) {
 			refunds.add(new Payment(order, amount));
-		}
-	}
-
-	static final class IsolatedDatabase implements ApplicationContextInitializer<ConfigurableApplicationContext> {
-		@Override
-		public void initialize(ConfigurableApplicationContext context) {
-			// Keep production scripts and their order, but commit all writes to a dedicated database.
-			context.addBeanFactoryPostProcessor(factory -> factory.getBeanDefinition("dataSource")
-					.getPropertyValues().add("generateUniqueDatabaseName", true));
 		}
 	}
 }

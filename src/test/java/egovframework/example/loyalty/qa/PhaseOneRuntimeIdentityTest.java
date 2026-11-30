@@ -25,7 +25,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
-import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 
 import com.nimbusds.jose.JOSEException;
@@ -46,7 +45,6 @@ import egovframework.test.EgovTestAbstractSpringMvc;
  * @since 2026-11-30
  * @version 1.0
  */
-@ContextConfiguration(initializers = PhaseOneLoyaltyIntegrationTest.IsolatedDatabase.class)
 @TestPropertySource(properties = {
 		"LOYALTY_JWT_HS256_KEY=" + PhaseOneRuntimeIdentityTest.TEST_KEY,
 		"LOYALTY_JWT_ISSUER=qa-issuer",
