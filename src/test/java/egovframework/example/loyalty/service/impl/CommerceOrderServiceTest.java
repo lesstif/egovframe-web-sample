@@ -174,6 +174,23 @@ class CommerceOrderServiceTest extends EgovTestAbstractSpring {
 	}
 
 	@Test
+	void P1_A4_empty_balance_still_records_a_reversal_and_the_full_shortfall() {
+		UUID order = order(40_000, 0, 0);
+		commerce.recordPayment(order);
+		ledger.insertEntry(new LoyaltyLedgerEntryVO(UUID.randomUUID(), customerId, order(400, 0, 400),
+				LedgerEntryType.REDEEM, -400, "fixture redemption", Instant.now()));
+
+		CommerceEvent refund = commerce.refund(order, "refund requested");
+
+		assertThat(refund.pointsShortfall()).isEqualTo(400);
+		assertThat(refund.refundAmount()).isEqualTo(39_600);
+		assertThat(ledger.selectEntries(customerId).stream()
+				.filter(entry -> entry.orderId().equals(order) && entry.type() == LedgerEntryType.REVERSAL))
+				.extracting(LoyaltyLedgerEntryVO::points).containsExactly(0L);
+		assertThat(ledger.selectBalance(customerId)).isZero();
+	}
+
+	@Test
 	void P1_A4_returns_previously_redeemed_points_then_reverses_earned_points() {
 		commerce.recordPayment(order(1_000_000, 0, 0));
 		UUID order = order(50_000, 3_000, 10_000);

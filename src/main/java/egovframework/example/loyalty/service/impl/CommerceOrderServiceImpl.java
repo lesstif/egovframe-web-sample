@@ -139,9 +139,7 @@ public class CommerceOrderServiceImpl extends EgovAbstractServiceImpl implements
 			throw new IllegalStateException("The ledger balance is invalid.");
 		}
 		long removed = Math.min(balance, earned);
-		if (removed > 0) {
-			append(order, LedgerEntryType.REVERSAL, -removed, reason, occurredAt);
-		}
+		append(order, LedgerEntryType.REVERSAL, -removed, reason, occurredAt);
 		return earned - removed;
 	}
 

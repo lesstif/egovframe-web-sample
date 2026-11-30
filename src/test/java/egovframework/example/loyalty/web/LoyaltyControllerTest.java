@@ -12,10 +12,9 @@
  */
 package egovframework.example.loyalty.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
@@ -54,12 +53,15 @@ class LoyaltyControllerTest {
 	void P1_A5_reads_only_the_customer_linked_to_the_verified_subject() throws Exception {
 		mvc.perform(get("/loyalty/balance.do").header("Authorization", "Bearer verified-test-token"))
 				.andExpect(status().isOk())
-				.andExpect(header().string("Cache-Control", "no-store"))
-				.andExpect(content().string("{\"balance\":459}"));
+				.andExpect(result -> {
+					assertThat(result.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+					assertThat(result.getResponse().getContentAsString()).isEqualTo("{\"balance\":459}");
+				});
 
 		mvc.perform(get("/loyalty/ledger.do").header("Authorization", "Bearer verified-test-token"))
 				.andExpect(status().isOk())
-				.andExpect(content().string("{\"entries\":[{\"orderId\":\"" + ORDER
+				.andExpect(result -> assertThat(result.getResponse().getContentAsString())
+						.isEqualTo("{\"entries\":[{\"orderId\":\"" + ORDER
 						+ "\",\"type\":\"EARN\",\"points\":459,\"reason\":\"ORDER_PAID\","
 						+ "\"occurredAt\":\"2026-11-30T06:00:00Z\"}]}"));
 	}
@@ -80,7 +82,8 @@ class LoyaltyControllerTest {
 	void P1_A5_missing_invalid_or_unconfigured_authentication_fails_closed() throws Exception {
 		mvc.perform(get("/loyalty/balance.do"))
 				.andExpect(status().isUnauthorized())
-				.andExpect(header().string("WWW-Authenticate", "Bearer"));
+				.andExpect(result -> assertThat(result.getResponse().getHeader("WWW-Authenticate"))
+						.isEqualTo("Bearer"));
 		mvc.perform(get("/loyalty/balance.do").header("Authorization", "Bearer trusted-subject"))
 				.andExpect(status().isUnauthorized());
 		mvc.perform(get("/loyalty/balance.do").header("Authorization", "Bearer verified-test-token",
