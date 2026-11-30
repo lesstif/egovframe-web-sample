@@ -17,24 +17,24 @@ A Spring MVC + JSP sample web application built on eGovFrame (Korean e-Governmen
 - MyBatis through eGovFrame (`MapperConfigurer`, `@EgovMapper`)
 - HSQLDB in-memory database (`jdbc:embedded-database` in `context-datasource.xml`)
 - Lombok, Hibernate Validator, JUnit 5, AssertJ, Spring Test (MockMvc)
-- Maven with WAR packaging. Dependency versions come from the parent POM `org.egovframe.web:egovframe-web-config-parent`.
+- Maven with WAR packaging. `pom.xml` has no parent POM: dependency and plugin versions are defined in its own `<properties>`, `<dependencyManagement>`, and `<pluginManagement>` (inlined from `org.egovframe.web:egovframe-web-config-parent:5.0.1`).
 
 ## Build and test
 
 ```bash
-# Full test suite (always pass -Ptest)
-mvn -B test -Ptest
+# Full test suite
+mvn -B test
 
 # Single test class / method
-mvn -B test -Ptest -Dtest=EgovItemControllerMvcTest
-mvn -B test -Ptest -Dtest='EgovItemControllerMvcTest#addRejectsSalePriceAbovePrice'
+mvn -B test -Dtest=EgovItemControllerMvcTest
+mvn -B test -Dtest='EgovItemControllerMvcTest#addRejectsSalePriceAbovePrice'
 
 # Build the WAR (same as CI, tests skipped)
 mvn -B package -Dmaven.test.skip=true
 ```
 
-- Running `mvn test` without `-Ptest` makes the MockMvc tests fail with errors such as `NoClassDefFoundError: jakarta/servlet/ServletConnection`. The `test` profile puts Servlet API 6.0 and `expressly` (an EL implementation) on the test classpath.
-- A healthy `mvn -B test -Ptest` run reports 48 tests with 1 skipped. The skipped test is the security acceptance test described below.
+- The application compiles against Servlet API 5.0, but Spring Test 6.2 mocks need Servlet API 6.0. The Surefire configuration in `pom.xml` swaps in Servlet API 6.0 for the test run only, and `expressly` (an EL implementation) is a test dependency. Without these, MockMvc tests fail with errors such as `NoClassDefFoundError: jakarta/servlet/ServletConnection`. The old `-Ptest` profile is now empty and kept only so existing commands still work.
+- A healthy `mvn -B test` run reports 55 tests with 1 skipped. The skipped test is the security acceptance test described below.
 - Surefire only runs `**/*Test.java`. `TestEgovSampleControllerTestSelenium` needs a running server and Chrome, so it is a manual test and is excluded from the default build.
 - CI (`.github/workflows/maven.yml`) only runs `mvn -B package -Dmaven.test.skip=true` on JDK 17. Run the tests locally to verify a change.
 - `pom-web.xml` and `pom-core.xml` are project templates with placeholders such as `###GROUP_ID###`. The real build uses `pom.xml` only, so make dependency changes there.
@@ -117,7 +117,7 @@ Build features in the order `VO → Mapper → Service (interface) → ServiceIm
 - The acceptance test for a fix only runs when a system property is set, and it fails until the flaw is fixed:
 
   ```bash
-  mvn -B test -Ptest -Dtest='PrivateDocumentMvcTest#securityAcceptance*' -DverifyDocumentAccessFix=true
+  mvn -B test -Dtest='PrivateDocumentMvcTest#securityAcceptance*' -DverifyDocumentAccessFix=true
   ```
 
 - Unless you are asked to fix the flaw, do not change the demo code or the tests that record the leak. When you do fix it, make the acceptance test pass and update the leak-recording tests to match the new behavior.
