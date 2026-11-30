@@ -27,7 +27,7 @@
 		FROM LOYALTY_LEDGER WHERE EARN_ORDER_ID = #{orderId}
 	</select>
 
-	<select id="selectBalance" resultType="_long">
+	<select id="selectBalance" resultType="java.math.BigInteger">
 		SELECT COALESCE(SUM(POINTS), 0) FROM LOYALTY_LEDGER WHERE CUSTOMER_ID = #{customerId}
 	</select>
 
