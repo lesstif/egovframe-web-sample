@@ -34,7 +34,7 @@ mvn -B package -Dmaven.test.skip=true
 ```
 
 - The application compiles against Servlet API 5.0, but Spring Test 6.2 mocks need Servlet API 6.0. The Surefire configuration in `pom.xml` swaps in Servlet API 6.0 for the test run only, and `expressly` (an EL implementation) is a test dependency. Without these, MockMvc tests fail with errors such as `NoClassDefFoundError: jakarta/servlet/ServletConnection`. The old `-Ptest` profile is now empty and kept only so existing commands still work.
-- A healthy `mvn -B test` run reports 55 tests with 1 skipped. The skipped test is the security acceptance test described below.
+- A healthy `mvn -B test` run reports 91 tests with none skipped.
 - Surefire only runs `**/*Test.java`. `TestEgovSampleControllerTestSelenium` needs a running server and Chrome, so it is a manual test and is excluded from the default build.
 - CI (`.github/workflows/maven.yml`) only runs `mvn -B package -Dmaven.test.skip=true` on JDK 17. Run the tests locally to verify a change.
 - `pom-web.xml` and `pom-core.xml` are project templates with placeholders such as `###GROUP_ID###`. The real build uses `pom.xml` only, so make dependency changes there.
@@ -113,14 +113,13 @@ Build features in the order `VO → Mapper → Service (interface) → ServiceIm
 ## Security scenario (`document` module)
 
 - Every bean in the `document` package is `@Profile("document-security-demo")`. In the default app and default tests, `/security-demo/*.do` must return 404, and `PrivateDocumentProfileTest` checks this.
-- This module contains an **intentional access-control flaw**: a user without read access to a workspace can still read that workspace's documents through `/security-demo/privateDocument.do`. Some tests in `PrivateDocumentMvcTest` record this current (leaky) behavior.
-- The acceptance test for a fix only runs when a system property is set, and it fails until the flaw is fixed:
+- `/security-demo/privateDocument.do` returns a document only to a signed-in user who can read the workspace that owns it. `PrivateDocumentService.read` checks authentication first (401), then looks up the document (404 when missing), then calls `WorkspaceReadPolicy.requireRead` with the workspace ID stored on the document (403). Never take the workspace ID for this check from the request.
+- Denied access uses `ResponseStatusException` with no reason, the same as `/security-demo/workspace.do`, so no document content or metadata is written to the response. Keep that convention for new endpoints in this module.
+- `PrivateDocumentMvcTest` and `PrivateDocumentServiceTest` cover the authorized reader, the signed-in user without workspace read access, and the unauthenticated request, all with the synthetic `workspace-alpha` / `workspace-beta` data in `DemoDocumentStore`. They run in the default build:
 
   ```bash
-  mvn -B test -Dtest='PrivateDocumentMvcTest#securityAcceptance*' -DverifyDocumentAccessFix=true
+  mvn -B test -Dtest='PrivateDocument*Test'
   ```
-
-- Unless you are asked to fix the flaw, do not change the demo code or the tests that record the leak. When you do fix it, make the acceptance test pass and update the leak-recording tests to match the new behavior.
 - Report security vulnerabilities as described in `.github/security.md`.
 
 ## Commits and pull requests
