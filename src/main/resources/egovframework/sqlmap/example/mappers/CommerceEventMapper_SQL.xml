@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="egovframework.example.loyalty.service.impl.CommerceEventMapper">
+	<resultMap id="event" type="egovframework.example.loyalty.service.CommerceEventVO">
+		<constructor>
+			<idArg column="EVENT_ID" javaType="java.util.UUID"/>
+			<arg column="ORDER_ID" javaType="java.util.UUID"/>
+			<arg column="EVENT_TYPE" javaType="egovframework.example.loyalty.service.CommerceEventType"/>
+			<arg column="OCCURRED_AT" javaType="java.time.Instant" typeHandler="egovframework.example.loyalty.service.impl.HsqlUtcInstantTypeHandler"/>
+			<arg column="REASON" javaType="string"/>
+		</constructor>
+	</resultMap>
+
+	<insert id="insertEvent">
+		INSERT INTO COMMERCE_EVENTS (EVENT_ID, ORDER_ID, EVENT_TYPE, OCCURRED_AT, REASON)
+		VALUES (#{eventId}, #{orderId}, #{type}, #{occurredAt,typeHandler=egovframework.example.loyalty.service.impl.HsqlUtcInstantTypeHandler}, #{reason,jdbcType=LONGVARCHAR})
+	</insert>
+
+	<select id="findEvent" resultMap="event">
+		SELECT EVENT_ID, ORDER_ID, EVENT_TYPE, OCCURRED_AT, REASON
+		FROM COMMERCE_EVENTS WHERE EVENT_ID = #{eventId}
+	</select>
+
+	<select id="findEventByOrderAndType" resultMap="event">
+		SELECT EVENT_ID, ORDER_ID, EVENT_TYPE, OCCURRED_AT, REASON
+		FROM COMMERCE_EVENTS WHERE ORDER_ID = #{orderId} AND EVENT_TYPE = #{type}
+	</select>
+</mapper>
