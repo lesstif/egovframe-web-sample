@@ -13,6 +13,7 @@
  */
 package egovframework.example.loyalty.service.impl;
 
+import java.math.BigInteger;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,7 +36,8 @@ public interface LoyaltyLedgerMapper {
 
 	LoyaltyLedgerEntryVO findEarnByOrder(@Param("orderId") UUID orderId);
 
-	long selectBalance(@Param("customerId") UUID customerId);
+	/** Returns the exact sum, which can exceed the range of one entry's points. */
+	BigInteger selectBalance(@Param("customerId") UUID customerId);
 
 	List<LoyaltyLedgerEntryVO> selectEntries(@Param("customerId") UUID customerId);
 }
