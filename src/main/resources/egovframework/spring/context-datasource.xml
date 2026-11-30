@@ -5,9 +5,10 @@
 		http://www.springframework.org/schema/jdbc http://www.springframework.org/schema/jdbc/spring-jdbc.xsd">
 	
 	<!-- 테스트 실행용 --> 
-	<jdbc:embedded-database id="dataSource" type="HSQL">
+	<jdbc:embedded-database id="dataSource" type="HSQL" generate-name="true">
 		<jdbc:script location="classpath:/db/sampledb.sql" encoding="UTF-8"/>
 		<jdbc:script location="classpath:/db/itemdb.sql" encoding="UTF-8"/>
+		<jdbc:script location="classpath:/db/loyalty-up.sql" encoding="UTF-8"/>
 	</jdbc:embedded-database>
 
     <!-- hsql (테스트용 메모리 DB)

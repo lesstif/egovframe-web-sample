@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="egovframework.example.loyalty.service.impl.OrderMapper">
+	<resultMap id="order" type="egovframework.example.loyalty.service.OrderVO">
+		<constructor>
+			<idArg column="ORDER_ID" javaType="java.util.UUID"/>
+			<arg column="CUSTOMER_ID" javaType="java.util.UUID"/>
+			<arg column="STATE" javaType="egovframework.example.loyalty.service.OrderState"/>
+			<arg column="ITEM_AMOUNT" javaType="_long"/>
+			<arg column="SHIPPING_FEE" javaType="_long"/>
+			<arg column="POINTS_REDEEMED" javaType="_long"/>
+			<arg column="POINTS_SHORTFALL" javaType="long"/>
+			<arg column="REFUND_AMOUNT" javaType="long"/>
+		</constructor>
+	</resultMap>
+
+	<insert id="insertOrder">
+		INSERT INTO ORDERS (ORDER_ID, CUSTOMER_ID, STATE, ITEM_AMOUNT, SHIPPING_FEE, POINTS_REDEEMED)
+		SELECT #{orderId}, #{customerId}, #{state}, #{itemAmount}, #{shippingFee}, #{pointsRedeemed}
+		FROM (VALUES (0))
+		WHERE #{state} = 'CREATED' AND #{pointsShortfall,jdbcType=BIGINT} IS NULL
+			AND #{refundAmount,jdbcType=BIGINT} IS NULL
+	</insert>
+
+	<select id="findOrder" resultMap="order">
+		SELECT ORDER_ID, CUSTOMER_ID, STATE, ITEM_AMOUNT, SHIPPING_FEE, POINTS_REDEEMED, POINTS_SHORTFALL, REFUND_AMOUNT
+		FROM ORDERS WHERE ORDER_ID = #{orderId}
+	</select>
+
+	<update id="lockOrder">
+		UPDATE ORDERS SET STATE = STATE WHERE ORDER_ID = #{orderId}
+	</update>
+
+	<update id="markPaid">
+		UPDATE ORDERS SET STATE = 'PAID'
+		WHERE ORDER_ID = #{orderId} AND STATE = 'CREATED'
+	</update>
+
+	<update id="markTerminal">
+		UPDATE ORDERS SET STATE = #{state}, POINTS_SHORTFALL = #{pointsShortfall}, REFUND_AMOUNT = #{refundAmount}
+		WHERE ORDER_ID = #{orderId} AND STATE = 'PAID' AND #{state} IN ('CANCELLED', 'REFUNDED')
+	</update>
+</mapper>
