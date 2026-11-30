@@ -27,7 +27,7 @@ jobs:
           DIFF=$(git diff origin/main...HEAD)
 
           # Run review
-          droid exec --auto low "Review this diff and fix any issues:
+          droid exec --auto medium "Review this diff and fix any issues:
           $DIFF" > review.md
 
       - name: Commit Fixes
