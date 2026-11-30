@@ -17,7 +17,7 @@ A Spring MVC + JSP sample web application built on eGovFrame (Korean e-Governmen
 - MyBatis through eGovFrame (`MapperConfigurer`, `@EgovMapper`)
 - HSQLDB in-memory database (`jdbc:embedded-database` in `context-datasource.xml`)
 - Lombok, Hibernate Validator, JUnit 5, AssertJ, Spring Test (MockMvc)
-- Maven with WAR packaging. Dependency versions come from the parent POM `org.egovframe.web:egovframe-web-config-parent`.
+- Maven with WAR packaging. `pom.xml` has no parent POM: dependency and plugin versions are defined in its own `<properties>`, `<dependencyManagement>`, and `<pluginManagement>` (inlined from `org.egovframe.web:egovframe-web-config-parent:5.0.1`).
 
 ## Build and test
 
